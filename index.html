@@ -127,6 +127,7 @@ table.rt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--
  <button class="b tg on" id="sdB" onclick="toggleSd()">🔔 أصوات</button>
  <button class="b p" onclick="analyse()">📢 تحليل صوتي</button>
  <button class="b p" onclick="saveSheet()">💾 حفظ الصفحة (Excel)</button>
+ <button class="b p" onclick="saveHtml()">🌐 نسخة HTML</button>
  <button class="b" onclick="backup()">📦 نسخة كاملة</button>
  <button class="b" onclick="$('rf').click()">📂 استرجاع</button>
  <input type="file" id="rf" accept=".json" hidden onchange="restore(this.files[0]);this.value=''">
@@ -146,7 +147,7 @@ table.rt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--
  <h3 id="mt"></h3><p id="mp"></p>
  <div class="prog" id="pg"><div></div></div>
  <textarea id="ta"></textarea>
- <div class="mbt"><button class="b" onclick="closeM()">إلغاء</button><button class="b p" id="ok"></button></div>
+ <div class="mbt"><button class="b" onclick="closeM()">إلغاء</button><button class="b" id="dlb" style="display:none" onclick="anchorDl()">⬇️ تنزيل</button><button class="b p" id="ok"></button></div>
 </div></div>
 <div id="rep"></div>
 <div id="toast"></div>
@@ -185,9 +186,9 @@ function num(s){s=String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf
 
 /* نافذة */
 let mode='';
-function openM(m,txt=''){mode=m;$('mt').textContent={names:'👥 لصق قائمة الأسماء',data:'📋 لصق بيانات من Excel',ocr:'📷 مراجعة النص المقروء',an:'📢 تحليل النتائج الصوتي'}[m];$('mp').innerHTML={names:'اسم واحد في كل سطر (يمكن نسخ العمود مباشرة من Excel أو Word). تُحذف الترقيمات تلقائياً.',data:'كل سطر: الاسم ثم العلامات بالترتيب، مفصولة بـ Tab أو فاصلة منقوطة.',ocr:'راجع النص وصحّح الأخطاء قبل الإدراج. كل سطر = تلميذ.',an:'اضغط «استمع» لسماع التحليل. يعمل مع الأصوات العربية المتوفرة في جهازك.'}[m];$('ok').textContent=m==='names'?'إدراج الأسماء':m==='an'?'🔊 استمع':'إدراج البيانات';$('ta').value=txt;$('pg').style.display='none';$('mb').classList.add('open');$('ta').focus()}
+function openM(m,txt=''){mode=m;$('mt').textContent={names:'👥 لصق قائمة الأسماء',data:'📋 لصق بيانات من Excel',ocr:'📷 مراجعة النص المقروء',an:'📢 تحليل النتائج الصوتي',out:'💾 نسخ المحتوى'}[m];$('mp').innerHTML={names:'اسم واحد في كل سطر (يمكن نسخ العمود مباشرة من Excel أو Word). تُحذف الترقيمات تلقائياً.',data:'كل سطر: الاسم ثم العلامات بالترتيب، مفصولة بـ Tab أو فاصلة منقوطة.',ocr:'راجع النص وصحّح الأخطاء قبل الإدراج. كل سطر = تلميذ.',an:'اضغط «استمع» لسماع التحليل. يعمل مع الأصوات العربية المتوفرة في جهازك.',out:'الحفظ المباشر غير متاح في هذا العرض. انسخ المحتوى والصقه في Excel أو في ملف نصي، أو جرّب «تنزيل». للحفظ المباشر افتح الصفحة من داخل claude.ai.'}[m];$('ok').textContent=m==='names'?'إدراج الأسماء':m==='an'?'🔊 استمع':m==='out'?'📋 نسخ':'إدراج البيانات';$('ta').value=txt;$('pg').style.display='none';$('dlb').style.display=m==='out'?'':'none';$('mb').classList.add('open');$('ta').focus()}
 function closeM(){$('mb').classList.remove('open');window.speechSynthesis?.cancel()}
-$('ok').onclick=()=>{const v=$('ta').value.trim();if(mode==='an'){speak(v);return}if(v){if(mode==='names'){const s=rows.findIndex(r=>!r.name);fillNames(v.split(/\r?\n/),s<0?rows.length:s)}else parseData(v)}closeM()};
+$('ok').onclick=()=>{const v=$('ta').value.trim();if(mode==='an'){speak(v);return}if(mode==='out'){navigator.clipboard.writeText($('ta').value).then(()=>toast('✅ تم النسخ'),()=>{$('ta').select();toast('حدّد النص وانسخه يدوياً')});return}if(v){if(mode==='names'){const s=rows.findIndex(r=>!r.name);fillNames(v.split(/\r?\n/),s<0?rows.length:s)}else parseData(v)}closeM()};
 
 /* الكاميرا */
 function loadT(){return window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
@@ -281,10 +282,15 @@ function tabs(){$('tabs').innerHTML=sheets.map((s,k)=>`<div class="tab${k===act?
 function save(){snap();setTimeout(buildReport,0);try{localStorage.setItem('grades_v3',JSON.stringify({sheets,act,sid}))}catch(_){}}
 
 /* حفظ في الجهاز */
-async function dl(name,data){try{const d=await window.claude?.use('downloads');if(!d)return toast('الحفظ غير متاح هنا');const r=await d.save({filename:name,data});toast(r.status==='saved'?'✅ تم الحفظ في جهازك':'✅ تم')}catch(e){toast(e?.code==='declined'?'أُلغي الحفظ':'تعذّر الحفظ')}}
+const dlP=Promise.resolve().then(()=>window.claude?.use('downloads')).catch(()=>null);let outName='';
+async function dl(name,data,alt){const d=await Promise.race([dlP,new Promise(r=>setTimeout(()=>r(null),3500))]);
+ if(!d){outName=name;return openM('out',alt??data)}
+ try{const r=await d.save({filename:name,data});toast(r.status==='saved'?'✅ تم الحفظ في جهازك':'✅ تم')}catch(e){if(e?.code==='declined')return toast('أُلغي الحفظ');outName=name;toast('تعذّر الحفظ المباشر');openM('out',alt??data)}}
+function anchorDl(){const u=URL.createObjectURL(new Blob([$('ta').value],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download=outName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 const fn=s=>s.replace(/[\\/:*?"<>|]/g,'_').trim()||'page';
-function csv(){const c=cols(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',R=[['المؤسسة',$('sn').value,'الأستاذ',$('tn').value],['المستوى',$('lv').value,'القسم',$('cl').value,'الفصل',$('sem').selectedOptions[0].text],[],['#','الاسم',...c.map(k=>L[k].slice(3)),'المعدل','التقدير','الملاحظة']];rows.forEach((r,i)=>{if(!r.name&&c.every(k=>r[k]===''))return;const a=avg(r),g=gr(a);R.push([i+1,r.name,...c.map(k=>r[k]),a==null?'':a.toFixed(2),g?g[2]:'',g?g[3]:''])});return '\ufeff'+R.map(r=>r.map(q).join(',')).join('\r\n')}
-function saveSheet(){snap();dl(fn(sheets[act].name+(($('cl').value)?' - '+$('cl').value:''))+'.csv',csv())}
+function csv(tab){const c=cols(),q=tab?v=>String(v??'').replace(/[\t\r\n]+/g,' '):v=>'"'+String(v??'').replace(/"/g,'""')+'"',R=[['المؤسسة',$('sn').value,'الأستاذ',$('tn').value],['المستوى',$('lv').value,'القسم',$('cl').value,'الفصل',$('sem').selectedOptions[0].text],[],['#','الاسم',...c.map(k=>L[k].slice(3)),'المعدل','التقدير','الملاحظة']];rows.forEach((r,i)=>{if(!r.name&&c.every(k=>r[k]===''))return;const a=avg(r),g=gr(a);R.push([i+1,r.name,...c.map(k=>r[k]),a==null?'':a.toFixed(2),g?g[2]:'',g?g[3]:''])});return(tab?'':'\ufeff')+R.map(r=>r.map(q).join(tab?'\t':',')).join('\r\n')}
+function saveSheet(){snap();dl(fn(sheets[act].name+(($('cl').value)?' - '+$('cl').value:''))+'.csv',csv(),csv(true))}
+function saveHtml(){snap();buildReport();const st=document.querySelector('style').textContent,h=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(sheets[act].name)}</title><style>${st}</style><style>body{background:#e8edf5!important;padding:14px!important}#rep{display:block!important;position:static!important;padding:0!important;background:none!important}.pg{outline:8mm solid #fff;margin:8mm auto}@media print{.pg{outline:0;margin:0}body{background:#fff!important;padding:0!important}}</style></head><body><div id="rep">${$('rep').innerHTML}</div></body></html>`;dl(fn(sheets[act].name+($('cl').value?' - '+$('cl').value:''))+'.html',h)}
 function backup(){snap();dl('نسخة-احتياطية-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'grades',sheets,act,sid}))}
 function restore(f){if(!f)return;const fr=new FileReader();fr.onload=()=>{try{const d=JSON.parse(fr.result);if(!d.sheets?.length)throw 0;snap();const k=sheets.length;d.sheets.forEach(s=>{s.rows.forEach(clean);sheets.push(s)});sid=sheets.length+1;load(k);save();toast('✅ تم استرجاع '+d.sheets.length+' صفحة')}catch(_){toast('ملف غير صالح')}};fr.readAsText(f)}
 
@@ -311,3 +317,4 @@ function analyse(){const c=cols(),fl=rows.filter(r=>avg(r)!=null),n=fl.length;if
 </script>
 </body>
 </html>
+
